@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <title>Admin Panel — CGPSC Notification App</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="admin-container">
+    <!-- Admin Header -->
+    <header class="admin-header">
+      <div class="brand">
+        <div class="brand-icon">
+          <img src="./icon.svg" alt="CGPSC" />
+        </div>
+        <div>
+          <h1>CGPSC Admin Push Panel</h1>
+          <p>Publish new exam &amp; recruitment notifications to candidate devices</p>
+        </div>
+      </div>
+
+      <a class="admin-nav-link" href="./index.html">
+        &larr; Open Candidate App
+      </a>
+    </header>
+
+    <div class="admin-grid">
+      <!-- Push Notification Form -->
+      <section class="card">
+        <div class="section-heading">
+          <span>Push New Notification</span>
+        </div>
+
+        <div id="adminSuccess" class="alert alert-success hidden" role="status"></div>
+        <div id="adminError" class="alert alert-error hidden" role="alert"></div>
+
+        <form id="pushForm" novalidate>
+          <div class="form-group">
+            <label class="form-label" for="titleInput">Notification Title *</label>
+            <input
+              id="titleInput"
+              class="form-control"
+              type="text"
+              placeholder="e.g., CGPSC State Service Exam 2026 Notification"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="dateInput">Date *</label>
+            <input
+              id="dateInput"
+              class="form-control"
+              type="date"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="descInput">Description *</label>
+            <textarea
+              id="descInput"
+              class="form-control"
+              placeholder="Enter key eligibility, vacancy count, important dates, or instructions..."
+              required
+            ></textarea>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="pdfInput">PDF Link (Optional)</label>
+            <input
+              id="pdfInput"
+              class="form-control"
+              type="url"
+              placeholder="https://psc.cg.gov.in/.../notice.pdf"
+            />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="applyInput">Apply URL / ORMS Link (Optional)</label>
+            <input
+              id="applyInput"
+              class="form-control"
+              type="url"
+              placeholder="https://online.ecgpsconline.in/"
+            />
+          </div>
+
+          <button id="pushSubmitBtn" class="btn btn-primary btn-block" type="submit">
+            Publish Notification
+          </button>
+        </form>
+      </section>
+
+      <!-- Recently Pushed Notices -->
+      <section class="card">
+        <div class="section-heading">
+          <span>Recently Pushed Notices <span id="adminNoticeCount" class="count-pill">0</span></span>
+          <button id="adminRefreshBtn" class="btn btn-outline" type="button" style="padding: 6px 12px; font-size: 0.78rem;">
+            Refresh
+          </button>
+        </div>
+
+        <div id="listError" class="alert alert-error hidden" role="alert"></div>
+        <div id="recentList" class="notice-list"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const API_URL = 'https://script.google.com/macros/s/AKfycbzpQSLyA-_6Hq76h0aU90bnACjNPb2XbzNeuUu0nI_LbcL0ggpmrODAvdHfkW5mSER1uQ/exec';
+
+      const pushForm = document.getElementById('pushForm');
+      const titleInput = document.getElementById('titleInput');
+      const dateInput = document.getElementById('dateInput');
+      const descInput = document.getElementById('descInput');
+      const pdfInput = document.getElementById('pdfInput');
+      const applyInput = document.getElementById('applyInput');
+      const pushSubmitBtn = document.getElementById('pushSubmitBtn');
+
+      const adminSuccess = document.getElementById('adminSuccess');
+      const adminError = document.getElementById('adminError');
+      const listError = document.getElementById('listError');
+      const recentList = document.getElementById('recentList');
+      const adminNoticeCount = document.getElementById('adminNoticeCount');
+      const adminRefreshBtn = document.getElementById('adminRefreshBtn');
+
+      // Default date input to today (YYYY-MM-DD)
+      dateInput.value = new Date().toISOString().split('T')[0];
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function sanitizeUrl(url) {
+        const trimmed = String(url ?? '').trim();
+        if (!trimmed) return '';
+        try {
+          const parsed = new URL(trimmed);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.href;
+          }
+        } catch (_) {}
+        return '';
+      }
+
+      function parseDateValue(dateStr, fallbackTimestamp) {
+        const raw = dateStr || fallbackTimestamp || '';
+        const ms = Date.parse(raw);
+        return Number.isNaN(ms) ? 0 : ms;
+      }
+
+      function formatDisplayDate(dateStr) {
+        if (!dateStr) return 'Date not specified';
+        const ms = Date.parse(dateStr);
+        if (Number.isNaN(ms)) return String(dateStr);
+        return new Date(ms).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric'
+        });
+      }
+
+      function showBanner(el, msg) {
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      }
+
+      function hideBanner(el) {
+        el.textContent = '';
+        el.classList.add('hidden');
+      }
+
+      function extractNotificationArray(payload) {
+        if (Array.isArray(payload)) return payload;
+        if (payload && Array.isArray(payload.data)) return payload.data;
+        if (payload && Array.isArray(payload.notifications)) return payload.notifications;
+        if (payload && Array.isArray(payload.items)) return payload.items;
+        return [];
+      }
+
+      function normalizeNotification(item) {
+        const title = item.Title ?? item.title ?? 'Untitled Notification';
+        const date = item.Date ?? item.date ?? '';
+        const description = item.Description ?? item.description ?? '';
+        const pdfUrl = sanitizeUrl(item.PDF_URL ?? item.pdf_url ?? item.pdfUrl ?? item.PdfUrl ?? '');
+        const applyUrl = sanitizeUrl(item.Apply_URL ?? item.apply_url ?? item.applyUrl ?? item.ApplyUrl ?? '');
+        const rawId = item.ID ?? item.Id ?? item.id ?? item.notificationId;
+        const createdAt = item.CreatedAt ?? item.createdAt ?? item.Timestamp ?? item.timestamp ?? '';
+
+        return {
+          title: String(title),
+          date: String(date),
+          description: String(description),
+          pdfUrl,
+          applyUrl,
+          sortTime: parseDateValue(date, createdAt),
+          numericId: Number(rawId) || 0
+        };
+      }
+
+      async function loadRecentNotices() {
+        hideBanner(listError);
+        adminRefreshBtn.disabled = true;
+
+        try {
+          const res = await fetch(`${API_URL}?action=getNotifications&_t=${Date.now()}`);
+          if (!res.ok) {
+            throw new Error(`Server returned ${res.status}`);
+          }
+
+          const raw = await res.json();
+          const items = extractNotificationArray(raw)
+            .map(normalizeNotification)
+            .sort((a, b) => {
+              if (b.sortTime !== a.sortTime) return b.sortTime - a.sortTime;
+              return b.numericId - a.numericId;
+            });
+
+          adminNoticeCount.textContent = String(items.length);
+
+          if (!items.length) {
+            recentList.innerHTML = `
+              <div class="empty-state">
+                <h3>No notices published yet</h3>
+                <p>Use the form to push your first CGPSC notification.</p>
+              </div>
+            `;
+            return;
+          }
+
+          recentList.innerHTML = items
+            .map((item) => {
+              const pdfLink = item.pdfUrl
+                ? `<a class="chip chip-pdf" href="${escapeHtml(item.pdfUrl)}" target="_blank" rel="noopener noreferrer">PDF Link &#8599;</a>`
+                : '';
+              const applyLink = item.applyUrl
+                ? `<a class="chip chip-apply" href="${escapeHtml(item.applyUrl)}" target="_blank" rel="noopener noreferrer">Apply URL &#8599;</a>`
+                : '';
+
+              return `
+                <article class="notice-card" style="cursor: default;">
+                  <div class="notice-meta">
+                    <span class="notice-date">${escapeHtml(formatDisplayDate(item.date))}</span>
+                  </div>
+                  <div class="notice-title">${escapeHtml(item.title)}</div>
+                  <div class="notice-desc">${escapeHtml(item.description)}</div>
+                  <div class="notice-chips">
+                    ${pdfLink}
+                    ${applyLink}
+                  </div>
+                </article>
+              `;
+            })
+            .join('');
+        } catch (err) {
+          showBanner(listError, `Failed to load recent notices: ${err.message}`);
+        } finally {
+          adminRefreshBtn.disabled = false;
+        }
+      }
+
+      pushForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        hideBanner(adminSuccess);
+        hideBanner(adminError);
+
+        const title = titleInput.value.trim();
+        const date = dateInput.value.trim();
+        const description = descInput.value.trim();
+        const pdfUrl = pdfInput.value.trim();
+        const applyUrl = applyInput.value.trim();
+
+        if (!title || !date || !description) {
+          showBanner(adminError, 'Please fill in Title, Date, and Description.');
+          return;
+        }
+
+        if (pdfUrl && !sanitizeUrl(pdfUrl)) {
+          showBanner(adminError, 'PDF Link must be a valid http:// or https:// URL.');
+          pdfInput.focus();
+          return;
+        }
+
+        if (applyUrl && !sanitizeUrl(applyUrl)) {
+          showBanner(adminError, 'Apply URL must be a valid http:// or https:// URL.');
+          applyInput.focus();
+          return;
+        }
+
+        pushSubmitBtn.disabled = true;
+        pushSubmitBtn.textContent = 'Publishing…';
+
+        try {
+          const res = await fetch(API_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8'
+            },
+            body: JSON.stringify({
+              action: 'addNotification',
+              title,
+              date,
+              description,
+              pdfUrl,
+              applyUrl,
+              Title: title,
+              Date: date,
+              Description: description,
+              PDF_URL: pdfUrl,
+              Apply_URL: applyUrl
+            })
+          });
+
+          if (!res.ok) {
+            throw new Error(`Server returned ${res.status}`);
+          }
+
+          const data = await res.json();
+          if (data.success === false || data.error) {
+            throw new Error(data.message || data.error || 'Failed to publish notification.');
+          }
+
+          showBanner(
+            adminSuccess,
+            data.message || `Notification "${title}" published successfully!`
+          );
+          pushForm.reset();
+          dateInput.value = new Date().toISOString().split('T')[0];
+          await loadRecentNotices();
+        } catch (err) {
+          showBanner(adminError, err.message || 'Unable to publish notification.');
+        } finally {
+          pushSubmitBtn.disabled = false;
+          pushSubmitBtn.textContent = 'Publish Notification';
+        }
+      });
+
+      adminRefreshBtn.addEventListener('click', loadRecentNotices);
+
+      // Initial load
+      loadRecentNotices();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e3a8a" />
+      <stop offset="100%" stop-color="#2563eb" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#f59e0b" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <circle cx="256" cy="212" r="118" fill="rgba(255,255,255,0.10)" />
+  <!-- Bell icon -->
+  <path d="M256 112c-46.4 0-84 37.6-84 84v46.2c0 14.4-5.4 28.2-15.1 38.8l-10.3 11.2c-6.8 7.4-1.6 19.4 8.5 19.4h201.8c10.1 0 15.3-12 8.5-19.4l-10.3-11.2c-9.7-10.6-15.1-24.4-15.1-38.8V196c0-46.4-37.6-84-84-84z" fill="url(#gold)" />
+  <path d="M226 324c0 16.6 13.4 30 30 30s30-13.4 30-30h-60z" fill="#fde68a" />
+  <!-- Live dot -->
+  <circle cx="332" cy="144" r="24" fill="#10b981" stroke="#1e3a8a" stroke-width="8" />
+  <!-- Label -->
+  <text x="256" y="424" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="68" font-weight="800" letter-spacing="4" fill="#ffffff">CGPSC</text>
+</svg>

@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1d4ed8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>CGPSC Notification App</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body class="candidate-body">
+  <!-- Live In-App Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- App Header -->
+    <header class="app-header">
+      <div class="header-row">
+        <div class="brand">
+          <div class="brand-icon">
+            <img src="./icon.svg" alt="CGPSC" />
+          </div>
+          <div class="brand-text">
+            <h1>CGPSC Alerts</h1>
+            <div class="brand-subtitle">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span>Chhattisgarh PSC Notices</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="headerActions" class="header-actions hidden">
+          <button id="refreshBtn" class="icon-btn" type="button" title="Refresh Notifications" aria-label="Refresh Notifications">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
+            </svg>
+          </button>
+          <button id="logoutBtn" class="btn-logout" type="button">Logout</button>
+        </div>
+      </div>
+
+      <div id="userStrip" class="user-strip hidden">
+        <span class="user-pill">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z" />
+          </svg>
+          <span id="loggedMobileText">+91</span>
+        </span>
+        <span>Auto-sync: 30s</span>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="app-main">
+      <!-- Login View -->
+      <section id="loginView" class="login-wrapper">
+        <div class="login-hero">
+          <span class="login-badge">Candidate Portal</span>
+          <h2>Stay Updated on CGPSC</h2>
+          <p>Sign in with your mobile number to receive live exam &amp; recruitment notifications.</p>
+        </div>
+
+        <form id="loginForm" class="card" novalidate>
+          <div id="loginError" class="alert alert-error hidden" role="alert"></div>
+          <div id="loginInfo" class="alert alert-success hidden" role="status"></div>
+
+          <div class="form-group">
+            <label class="form-label" for="mobileInput">Mobile Number</label>
+            <div class="input-prefix-wrap">
+              <span class="input-prefix">+91</span>
+              <input
+                id="mobileInput"
+                type="tel"
+                inputmode="numeric"
+                maxlength="10"
+                placeholder="Enter 10-digit mobile number"
+                autocomplete="tel-national"
+                required
+              />
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 0;">
+            <button id="generateOtpBtn" class="btn btn-primary btn-block" type="button">
+              Generate OTP
+            </button>
+          </div>
+
+          <div id="otpSection" class="hidden" style="margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border-light);">
+            <div class="form-group">
+              <label class="form-label" for="otpInput">Enter OTP</label>
+              <input
+                id="otpInput"
+                class="form-control"
+                type="text"
+                inputmode="numeric"
+                maxlength="6"
+                placeholder="Enter 6-digit OTP"
+                autocomplete="one-time-code"
+              />
+            </div>
+
+            <button id="loginSubmitBtn" class="btn btn-primary btn-block" type="submit">
+              Verify OTP &amp; Login
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Notifications Feed View -->
+      <section id="feedView" class="hidden">
+        <div class="feed-toolbar">
+          <div class="feed-title">
+            <span>Latest Notices</span>
+            <span id="noticeCount" class="count-pill">0</span>
+          </div>
+          <span id="lastSyncText" class="last-sync">Syncing…</span>
+        </div>
+
+        <div id="feedError" class="alert alert-error hidden" role="alert"></div>
+        <div id="noticeList" class="notice-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Notification Detail Modal -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <span class="modal-tag">Official Notice</span>
+        <button id="closeModalBtn" class="modal-close" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="modalDate" class="modal-date"></div>
+        <h2 id="modalTitle" class="modal-title"></h2>
+        <div id="modalDescription" class="modal-description"></div>
+      </div>
+      <div id="modalFooter" class="modal-footer hidden">
+        <a id="modalPdfBtn" class="btn btn-outline hidden" href="#" target="_blank" rel="noopener noreferrer">
+          View PDF
+        </a>
+        <a id="modalApplyBtn" class="btn btn-saffron hidden" href="#" target="_blank" rel="noopener noreferrer">
+          Apply Now
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const API_URL = 'https://script.google.com/macros/s/AKfycbzpQSLyA-_6Hq76h0aU90bnACjNPb2XbzNeuUu0nI_LbcL0ggpmrODAvdHfkW5mSER1uQ/exec';
+      const STORAGE_KEY = 'cgpsc_logged_mobile';
+      const POLL_INTERVAL_MS = 30000;
+
+      // DOM Elements
+      const loginView = document.getElementById('loginView');
+      const feedView = document.getElementById('feedView');
+      const headerActions = document.getElementById('headerActions');
+      const userStrip = document.getElementById('userStrip');
+      const loggedMobileText = document.getElementById('loggedMobileText');
+
+      const loginForm = document.getElementById('loginForm');
+      const mobileInput = document.getElementById('mobileInput');
+      const generateOtpBtn = document.getElementById('generateOtpBtn');
+      const otpSection = document.getElementById('otpSection');
+      const otpInput = document.getElementById('otpInput');
+      const loginError = document.getElementById('loginError');
+      const loginInfo = document.getElementById('loginInfo');
+      const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+
+      const refreshBtn = document.getElementById('refreshBtn');
+      const logoutBtn = document.getElementById('logoutBtn');
+      const noticeCount = document.getElementById('noticeCount');
+      const lastSyncText = document.getElementById('lastSyncText');
+      const feedError = document.getElementById('feedError');
+      const noticeList = document.getElementById('noticeList');
+
+      const detailModal = document.getElementById('detailModal');
+      const closeModalBtn = document.getElementById('closeModalBtn');
+      const modalDate = document.getElementById('modalDate');
+      const modalTitle = document.getElementById('modalTitle');
+      const modalDescription = document.getElementById('modalDescription');
+      const modalFooter = document.getElementById('modalFooter');
+      const modalPdfBtn = document.getElementById('modalPdfBtn');
+      const modalApplyBtn = document.getElementById('modalApplyBtn');
+      const toastContainer = document.getElementById('toastContainer');
+
+      // State
+      let pollTimer = null;
+      let hasInitialLoad = false;
+      const knownIds = new Set();
+      const newlyArrivedIds = new Set();
+      let currentNotifications = [];
+
+      // Register Service Worker when served over HTTP/HTTPS
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+
+      // Utilities
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function sanitizeUrl(url) {
+        const trimmed = String(url ?? '').trim();
+        if (!trimmed) return '';
+        try {
+          const parsed = new URL(trimmed);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.href;
+          }
+        } catch (_) {}
+        return '';
+      }
+
+      function parseDateValue(dateStr, fallbackTimestamp) {
+        const raw = dateStr || fallbackTimestamp || '';
+        const ms = Date.parse(raw);
+        return Number.isNaN(ms) ? 0 : ms;
+      }
+
+      function formatDisplayDate(dateStr) {
+        if (!dateStr) return 'Date not specified';
+        const ms = Date.parse(dateStr);
+        if (Number.isNaN(ms)) return String(dateStr);
+        return new Date(ms).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric'
+        });
+      }
+
+      function normalizeNotification(item, index) {
+        const title = item.Title ?? item.title ?? 'Untitled Notification';
+        const date = item.Date ?? item.date ?? '';
+        const description = item.Description ?? item.description ?? 'No additional details provided.';
+        const pdfUrl = sanitizeUrl(item.PDF_URL ?? item.pdf_url ?? item.pdfUrl ?? item.PdfUrl ?? '');
+        const applyUrl = sanitizeUrl(item.Apply_URL ?? item.apply_url ?? item.applyUrl ?? item.ApplyUrl ?? '');
+        const rawId = item.ID ?? item.Id ?? item.id ?? item.notificationId;
+        const id = rawId !== undefined && rawId !== null && String(rawId).trim() !== ''
+          ? String(rawId).trim()
+          : `${title}__${date}__${index}`;
+        const createdAt = item.CreatedAt ?? item.createdAt ?? item.Timestamp ?? item.timestamp ?? '';
+
+        return {
+          id,
+          title: String(title),
+          date: String(date),
+          description: String(description),
+          pdfUrl,
+          applyUrl,
+          sortTime: parseDateValue(date, createdAt),
+          numericId: Number(rawId) || 0
+        };
+      }
+
+      function extractNotificationArray(payload) {
+        if (Array.isArray(payload)) return payload;
+        if (payload && Array.isArray(payload.data)) return payload.data;
+        if (payload && Array.isArray(payload.notifications)) return payload.notifications;
+        if (payload && Array.isArray(payload.items)) return payload.items;
+        return [];
+      }
+
+      function showAlert(el, message) {
+        el.textContent = message;
+        el.classList.remove('hidden');
+      }
+
+      function hideAlert(el) {
+        el.textContent = '';
+        el.classList.add('hidden');
+      }
+
+      function renderSkeletons() {
+        noticeList.innerHTML = Array.from({ length: 3 })
+          .map(
+            () => `
+            <div class="skeleton-card">
+              <div class="skeleton-line w-40"></div>
+              <div class="skeleton-line w-85"></div>
+              <div class="skeleton-line w-65"></div>
+            </div>`
+          )
+          .join('');
+      }
+
+      function showToast(notice) {
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        toast.innerHTML = `
+          <div class="toast-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+          </div>
+          <div class="toast-content">
+            <div class="toast-kicker">New CGPSC Notification</div>
+            <div class="toast-title">${escapeHtml(notice.title)}</div>
+          </div>
+          <div class="toast-actions">
+            <button type="button" class="toast-view-btn">View</button>
+            <button type="button" class="toast-close-btn" aria-label="Dismiss">&times;</button>
+          </div>
+        `;
+
+        const dismiss = () => toast.remove();
+        toast.querySelector('.toast-view-btn').addEventListener('click', () => {
+          openModal(notice);
+          dismiss();
+        });
+        toast.querySelector('.toast-close-btn').addEventListener('click', dismiss);
+
+        toastContainer.appendChild(toast);
+        setTimeout(dismiss, 8000);
+      }
+
+      function renderNotifications(items) {
+        noticeCount.textContent = String(items.length);
+
+        if (!items.length) {
+          noticeList.innerHTML = `
+            <div class="empty-state">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+              <h3>No notifications yet</h3>
+              <p>New CGPSC exam &amp; recruitment notices will appear here automatically.</p>
+            </div>
+          `;
+          return;
+        }
+
+        noticeList.innerHTML = items
+          .map((item) => {
+            const isNew = newlyArrivedIds.has(item.id);
+            const pdfChip = item.pdfUrl ? `<span class="chip chip-pdf">PDF Available</span>` : '';
+            const applyChip = item.applyUrl ? `<span class="chip chip-apply">Apply Online</span>` : '';
+            const newBadge = isNew ? `<span class="badge-new">New</span>` : '';
+
+            return `
+              <button type="button" class="notice-card ${isNew ? 'is-new' : ''}" data-id="${escapeHtml(item.id)}">
+                <div class="notice-meta">
+                  <span class="notice-date">${escapeHtml(formatDisplayDate(item.date))}</span>
+                  ${newBadge}
+                </div>
+                <div class="notice-title">${escapeHtml(item.title)}</div>
+                <div class="notice-desc">${escapeHtml(item.description)}</div>
+                <div class="notice-chips">
+                  ${pdfChip}
+                  ${applyChip}
+                  <span class="chip-tap">View details &rarr;</span>
+                </div>
+              </button>
+            `;
+          })
+          .join('');
+
+        noticeList.querySelectorAll('.notice-card').forEach((card) => {
+          card.addEventListener('click', () => {
+            const id = card.getAttribute('data-id');
+            const found = currentNotifications.find((n) => n.id === id);
+            if (found) openModal(found);
+          });
+        });
+      }
+
+      function openModal(notice) {
+        modalDate.textContent = formatDisplayDate(notice.date);
+        modalTitle.textContent = notice.title;
+        modalDescription.textContent = notice.description;
+
+        let hasAction = false;
+        if (notice.pdfUrl) {
+          modalPdfBtn.href = notice.pdfUrl;
+          modalPdfBtn.classList.remove('hidden');
+          hasAction = true;
+        } else {
+          modalPdfBtn.classList.add('hidden');
+        }
+
+        if (notice.applyUrl) {
+          modalApplyBtn.href = notice.applyUrl;
+          modalApplyBtn.classList.remove('hidden');
+          hasAction = true;
+        } else {
+          modalApplyBtn.classList.add('hidden');
+        }
+
+        modalFooter.classList.toggle('hidden', !hasAction);
+        detailModal.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        detailModal.classList.add('hidden');
+      }
+
+      async function fetchNotifications(isManual = false) {
+        hideAlert(feedError);
+        if (!hasInitialLoad) {
+          renderSkeletons();
+        }
+        if (isManual) {
+          refreshBtn.classList.add('spinning');
+        }
+
+        try {
+          const res = await fetch(`${API_URL}?action=getNotifications&_t=${Date.now()}`);
+          if (!res.ok) {
+            throw new Error(`Server returned ${res.status}`);
+          }
+
+          const raw = await res.json();
+          const list = extractNotificationArray(raw)
+            .map(normalizeNotification)
+            .sort((a, b) => {
+              if (b.sortTime !== a.sortTime) return b.sortTime - a.sortTime;
+              return b.numericId - a.numericId;
+            });
+
+          if (!hasInitialLoad) {
+            list.forEach((item) => knownIds.add(item.id));
+            hasInitialLoad = true;
+          } else {
+            const freshItems = list.filter((item) => !knownIds.has(item.id));
+            freshItems.forEach((item) => {
+              knownIds.add(item.id);
+              newlyArrivedIds.add(item.id);
+              showToast(item);
+            });
+          }
+
+          currentNotifications = list;
+          renderNotifications(list);
+
+          const nowStr = new Date().toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+          lastSyncText.textContent = `Updated ${nowStr}`;
+        } catch (err) {
+          showAlert(feedError, `Unable to fetch notifications: ${err.message}`);
+          if (!hasInitialLoad) {
+            noticeList.innerHTML = '';
+          }
+        } finally {
+          refreshBtn.classList.remove('spinning');
+        }
+      }
+
+      function startPolling() {
+        stopPolling();
+        pollTimer = setInterval(() => {
+          fetchNotifications(false);
+        }, POLL_INTERVAL_MS);
+      }
+
+      function stopPolling() {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      }
+
+      function enterAuthenticatedState(mobile) {
+        loggedMobileText.textContent = `+91 ${mobile}`;
+        loginView.classList.add('hidden');
+        feedView.classList.remove('hidden');
+        headerActions.classList.remove('hidden');
+        userStrip.classList.remove('hidden');
+
+        hasInitialLoad = false;
+        knownIds.clear();
+        newlyArrivedIds.clear();
+
+        fetchNotifications(false);
+        startPolling();
+      }
+
+      function logout() {
+        stopPolling();
+        localStorage.removeItem(STORAGE_KEY);
+        closeModal();
+        toastContainer.innerHTML = '';
+
+        feedView.classList.add('hidden');
+        headerActions.classList.add('hidden');
+        userStrip.classList.add('hidden');
+        loginView.classList.remove('hidden');
+        otpSection.classList.add('hidden');
+        otpInput.value = '';
+        generateOtpBtn.textContent = 'Generate OTP';
+        generateOtpBtn.classList.add('btn-primary');
+        generateOtpBtn.classList.remove('btn-outline');
+        hideAlert(loginError);
+        hideAlert(loginInfo);
+      }
+
+      function handleGenerateOtp() {
+        hideAlert(loginError);
+        hideAlert(loginInfo);
+
+        const mobile = mobileInput.value.replace(/\D/g, '').trim();
+        mobileInput.value = mobile;
+
+        if (!/^\d{10}$/.test(mobile)) {
+          showAlert(loginError, 'Please enter a valid 10-digit mobile number.');
+          mobileInput.focus();
+          return;
+        }
+
+        otpSection.classList.remove('hidden');
+        generateOtpBtn.textContent = 'Resend OTP';
+        generateOtpBtn.classList.remove('btn-primary');
+        generateOtpBtn.classList.add('btn-outline');
+        showAlert(loginInfo, `OTP sent to +91 ${mobile}. Please enter it below.`);
+        otpInput.value = '';
+        otpInput.focus();
+      }
+
+      // Event Listeners
+      generateOtpBtn.addEventListener('click', handleGenerateOtp);
+
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (otpSection.classList.contains('hidden')) {
+          handleGenerateOtp();
+          return;
+        }
+
+        hideAlert(loginError);
+
+        const mobile = mobileInput.value.replace(/\D/g, '').trim();
+        const otp = otpInput.value.trim();
+
+        if (!/^\d{10}$/.test(mobile)) {
+          showAlert(loginError, 'Please enter a valid 10-digit mobile number.');
+          mobileInput.focus();
+          return;
+        }
+
+        if (!otp) {
+          showAlert(loginError, 'Please enter the 6-digit OTP.');
+          otpInput.focus();
+          return;
+        }
+
+        loginSubmitBtn.disabled = true;
+        loginSubmitBtn.textContent = 'Verifying OTP…';
+
+        try {
+          const res = await fetch(API_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'text/plain;charset=utf-8'
+            },
+            body: JSON.stringify({
+              action: 'verifyOtp',
+              mobile,
+              otp
+            })
+          });
+
+          if (!res.ok) {
+            throw new Error(`Server returned ${res.status}`);
+          }
+
+          const data = await res.json();
+          const isVerified =
+            data.success === true ||
+            data.status === 'success' ||
+            data.valid === true ||
+            data.ok === true;
+
+          if (!isVerified) {
+            throw new Error(data.message || data.error || 'Invalid OTP. Please try again.');
+          }
+
+          localStorage.setItem(STORAGE_KEY, mobile);
+          enterAuthenticatedState(mobile);
+        } catch (err) {
+          showAlert(loginError, err.message || 'Verification failed. Please try again.');
+        } finally {
+          loginSubmitBtn.disabled = false;
+          loginSubmitBtn.textContent = 'Verify OTP & Login';
+        }
+      });
+
+      refreshBtn.addEventListener('click', () => fetchNotifications(true));
+      logoutBtn.addEventListener('click', logout);
+      closeModalBtn.addEventListener('click', closeModal);
+
+      detailModal.addEventListener('click', (e) => {
+        if (e.target === detailModal) closeModal();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !detailModal.classList.contains('hidden')) {
+          closeModal();
+        }
+      });
+
+      // Boot: Check persisted login
+      const savedMobile = localStorage.getItem(STORAGE_KEY);
+      if (savedMobile && /^\d{10}$/.test(savedMobile)) {
+        enterAuthenticatedState(savedMobile);
+      }
+    })();
+  </script>
+</body>
+</html>
