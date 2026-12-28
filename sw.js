@@ -1,11 +1,13 @@
-const CACHE_NAME = 'cgpsc-notify-v1';
+const CACHE_NAME = 'cgpsc-notify-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './admin.html',
   './style.css',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
